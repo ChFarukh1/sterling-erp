@@ -38,7 +38,7 @@
     for (;;) { const rows = check(await q().range(n * 1000, n * 1000 + 999)); out = out.concat(rows); if (rows.length < 1000) return out; n++; }
   }
   function demoLog(row, old, action) {
-    H.log.unshift({ id: H.log.length + 1, at: new Date().toISOString(), who: who(), employee_id: row.employee_id, day: row.day, action: action, old_status: old ? old.status : null, new_status: action === 'Cleared' ? null : row.status, old_ot: old ? old.ot_hours : null, new_ot: action === 'Cleared' ? null : row.ot_hours, source: row.source || 'hr' });
+    H.log.unshift({ id: H.log.length + 1, at: new Date().toISOString(), who: who(), who_role: row.source === 'site' ? 'site' : UI.role, employee_id: row.employee_id, day: row.day, action: action, old_status: old ? old.status : null, new_status: action === 'Cleared' ? null : row.status, old_ot: old ? old.ot_hours : null, new_ot: action === 'Cleared' ? null : row.ot_hours, source: row.source || 'hr' });
     H.log = H.log.slice(0, 2000);
   }
   const DB = {
@@ -63,7 +63,7 @@
     // HR sets or clears marks for any day. rows: {employee_id, day, status|null, ot_hours}
     async attSet(rows) {
       const now = new Date().toISOString();
-      const full = rows.map((r) => { const e = X.EMP[r.employee_id] || {}; return { employee_id: r.employee_id, day: r.day, status: r.status, ot_hours: r.status === 'OT' ? r.ot_hours : null, site_id: r.site_id || e.site_id || null, source: 'hr', marked_by_name: who(), marked_at: now }; });
+      const full = rows.map((r) => { const e = X.EMP[r.employee_id] || {}; return { employee_id: r.employee_id, day: r.day, status: r.status, ot_hours: r.status === 'OT' ? r.ot_hours : null, site_id: r.site_id || e.site_id || null, source: 'hr', marked_role: UI.role, marked_by_name: who(), marked_at: now }; });
       const put = full.filter((r) => r.status), del = full.filter((r) => !r.status);
       if (!LIVE) {
         put.forEach((r) => { const i = H.att.findIndex((a) => a.employee_id === r.employee_id && a.day === r.day), old = i >= 0 ? H.att[i] : null; const n = Object.assign({ id: old ? old.id : uuid() }, r); if (old) H.att[i] = n; else H.att.push(n); demoLog(n, old, old ? 'Changed' : 'Marked'); });
@@ -161,6 +161,9 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && UI.role === 'site') siteLoad(true); });
 
   // ---------- shared pieces ----------
+  // who made a mark: Admin or HR tag (site logins get no tag); older marks without a role fall back to where they were made
+  const ROLE_TAG = { admin: 'Admin', hr: 'HR', accountant: 'Accountant', owner: 'Owner' };
+  const byTag = (role, source) => { const t = ROLE_TAG[role] || (!role && source === 'hr' ? 'HR' : ''); return t ? ' <span class="pill p-inf">' + t + '</span>' : ''; };
   const pill = (st, ot) => (st ? '<span class="att a-' + st + '">' + (st === 'OT' ? 'OT' + (ot ? ' ' + PL.r2(ot) + 'h' : '') : st) + '</span>' : '<span class="att a-none">Not marked</span>');
   function rosterBySite(day, marks) {
     // working employees grouped by their own site or team
@@ -212,12 +215,12 @@
       const notMarked = list.filter((e) => !marks[e.id]).length;
       h += '<div class="card" id="att-detail"><div class="card-h"><h2>' + esc(g.siteId === 'none' ? 'No site' : X.siteName(g.siteId)) + ' · ' + dmy(day) + '</h2>' + (canHR() && notMarked ? '<button class="b" data-act="hrAllP" data-id="' + g.siteId + '" data-confirm="1">Mark the ' + notMarked + ' not marked as Present</button>' : '') + '<button class="b sm" data-act="attSite" data-id="">Close</button></div>';
       h += '<div class="scroll"><table><tr><th>Code</th><th>Employee</th><th>Mark</th><th>Marked at</th><th>By</th>' + (canHR() ? '<th>Set by HR</th>' : '') + '</tr>';
-      list.forEach((e) => { const m = marks[e.id]; h += '<tr><td class="nowrap">' + esc(e.emp_code || '') + '</td><td>' + esc(e.name) + '<small>' + esc(e.designation || '') + '</small></td><td>' + pill(m && m.status, m && m.ot_hours) + '</td><td class="nowrap">' + (m ? pkTime(m.marked_at) : '') + '</td><td>' + (m ? esc(m.marked_by_name || '') + (m.source === 'hr' ? ' <span class="pill p-inf">HR</span>' : '') : '') + '</td>' + (canHR() ? '<td>' + hrMarkCtl(e.id, day, m) + '</td>' : '') + '</tr>'; });
+      list.forEach((e) => { const m = marks[e.id]; h += '<tr><td class="nowrap">' + esc(e.emp_code || '') + '</td><td>' + esc(e.name) + '<small>' + esc(e.designation || '') + '</small></td><td>' + pill(m && m.status, m && m.ot_hours) + '</td><td class="nowrap">' + (m ? pkTime(m.marked_at) : '') + '</td><td>' + (m ? esc(m.marked_by_name || '') + byTag(m.marked_role, m.source) : '') + '</td>' + (canHR() ? '<td>' + hrMarkCtl(e.id, day, m) + '</td>' : '') + '</tr>'; });
       h += '</table></div></div>';
     }
     h += '<div class="card"><div class="card-h"><h2>Activity' + (day === today ? ' today' : '') + '</h2><span class="mut">Every mark and correction, recorded by the database.</span></div>';
     if (!ATT.log.length) h += '<p class="mut">Nothing marked yet.</p>';
-    else h += '<div class="feed">' + ATT.log.map((l) => { const e = X.EMP[l.employee_id] || {}; return '<div class="fi"><span class="ft">' + pkTime(l.at) + '</span><span><b>' + esc(e.name || 'Unknown') + '</b> <span class="mut">' + esc(e.emp_code || '') + ' · ' + esc(X.siteName(e.site_id)) + '</span></span><span>' + (l.action === 'Changed' ? pill(l.old_status, l.old_ot) + ' → ' : '') + (l.action === 'Cleared' ? pill(l.old_status, l.old_ot) + ' cleared' : pill(l.new_status, l.new_ot)) + '</span><span class="mut">' + esc(l.who || '') + (l.day !== day ? ' · for ' + dmy(l.day) : '') + '</span></div>'; }).join('') + '</div>';
+    else h += '<div class="feed">' + ATT.log.map((l) => { const e = X.EMP[l.employee_id] || {}; return '<div class="fi"><span class="ft">' + pkTime(l.at) + '</span><span><b>' + esc(e.name || 'Unknown') + '</b> <span class="mut">' + esc(e.emp_code || '') + ' · ' + esc(X.siteName(e.site_id)) + '</span></span><span>' + (l.action === 'Changed' ? pill(l.old_status, l.old_ot) + ' → ' : '') + (l.action === 'Cleared' ? pill(l.old_status, l.old_ot) + ' cleared' : pill(l.new_status, l.new_ot)) + '</span><span class="mut">' + esc(l.who_name || l.who || '') + byTag(l.who_role, l.who_role ? '' : l.source) + (l.day !== day ? ' · for ' + dmy(l.day) : '') + '</span></div>'; }).join('') + '</div>';
     return h + '</div>';
   }
 
@@ -459,7 +462,7 @@
     return emps.map((e) => {
       const m = marks[e.id], lock = saLocked(m), st = m && m.status;
       let r = '<div class="sa-row' + (st ? ' done' : '') + '" id="sa-' + e.id + '"><div class="sa-who"><b>' + esc(e.name) + '</b><span>' + esc(e.emp_code || '') + (e.designation ? ' · ' + esc(e.designation) : '') + (d.sites.length > 1 ? ' · ' + esc((d.sites.find((s) => s.id === e.site_id) || {}).name || '') : '') + '</span>' +
-        (m ? '<span class="sa-when">' + (lock ? '🔒 ' : '') + ATT_ST[st] + (st === 'OT' ? ' ' + PL.r2(m.ot_hours) + 'h' : '') + ' · ' + pkTime(m.marked_at) + (m.source === 'hr' ? ' · set by HR' : '') + '</span>' : '') + '</div>';
+        (m ? '<span class="sa-when">' + (lock ? '🔒 ' : '') + ATT_ST[st] + (st === 'OT' ? ' ' + PL.r2(m.ot_hours) + 'h' : '') + ' · ' + pkTime(m.marked_at) + (m.source === 'hr' ? ' · set by ' + (ROLE_TAG[m.marked_role] || 'HR') : '') + '</span>' : '') + '</div>';
       r += '<div class="sa-btns">' + ['P', 'H', 'A', 'L', 'OT'].map((s) => '<button class="sab s-' + s + (st === s ? ' on' : '') + '" data-act="saTap" data-id="' + e.id + '" data-st="' + s + '"' + (lock || SA.busy ? ' disabled' : '') + ' aria-label="' + ATT_ST[s] + '">' + s + '</button>').join('') + '</div>';
       if (SA.ot === e.id) r += '<div class="sa-x"><span>Overtime hours</span><button class="sab sm" data-act="saOtStep" data-n="-0.5">−</button><input id="sa-oth" inputmode="decimal" value="' + esc(SA.otVal) + '" data-sachg="otVal"><button class="sab sm" data-act="saOtStep" data-n="0.5">+</button><button class="b pri" data-act="saOtSave" data-id="' + e.id + '">Save OT</button><button class="b" data-act="saCancel">Cancel</button></div>';
       if (SA.confirm && SA.confirm.id === e.id) r += '<div class="sa-x warn"><span>Save <b>' + ATT_ST[SA.confirm.st] + (SA.confirm.st === 'OT' ? ' ' + esc(SA.confirm.ot) + 'h' : '') + '</b>? It cannot be changed after saving.</span><button class="b pri" data-act="saConfirm">Save</button><button class="b" data-act="saCancel">Cancel</button></div>';
@@ -507,7 +510,7 @@
       const old = ATT.rows.find((a) => a.employee_id === emp && a.day === day);
       await DB.attSet([{ employee_id: emp, day: day, status: st || null, ot_hours: ot, site_id: old ? old.site_id : null }]);
       ATT.rows = ATT.rows.filter((a) => !(a.employee_id === emp && a.day === day));
-      if (st) ATT.rows.push({ id: old ? old.id : uuid(), employee_id: emp, day: day, status: st, ot_hours: ot, site_id: old ? old.site_id : (X.EMP[emp] || {}).site_id, source: 'hr', marked_by_name: who(), marked_at: new Date().toISOString() });
+      if (st) ATT.rows.push({ id: old ? old.id : uuid(), employee_id: emp, day: day, status: st, ot_hours: ot, site_id: old ? old.site_id : (X.EMP[emp] || {}).site_id, source: 'hr', marked_role: UI.role, marked_by_name: who(), marked_at: new Date().toISOString() });
       if (UI.view === 'attlive') { try { ATT.log = await DB.attLog(day); } catch (e) { /* keep the old list */ } }
       X.render(); toast(st ? (X.EMP[emp] || {}).name + ': ' + ATT_ST[st] + (ot ? ' ' + ot + 'h' : '') + ' saved.' : 'Mark cleared.');
     },

@@ -379,7 +379,7 @@ begin
     'sites', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'parent_id', s.parent_id) order by s.sort, s.name), '[]') from public.sites s where s.id = any (ids)),
     'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'emp_code', e.emp_code, 'name', e.name, 'designation', e.designation, 'site_id', e.site_id) order by e.emp_code, e.name), '[]')
                   from public.employees e where e.active and e.site_id = any (ids)),
-    'marks', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', a.employee_id, 'status', a.status, 'ot_hours', a.ot_hours, 'marked_at', a.marked_at, 'marked_by_name', a.marked_by_name, 'source', a.source)), '[]')
+    'marks', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', a.employee_id, 'status', a.status, 'ot_hours', a.ot_hours, 'marked_at', a.marked_at, 'marked_by_name', a.marked_by_name, 'marked_role', a.marked_role, 'source', a.source)), '[]')
               from public.attendance a join public.employees e on e.id = a.employee_id where a.day = d and e.site_id = any (ids)));
 end $$;
 
@@ -833,6 +833,46 @@ begin
 end $$;
 revoke execute on function public.my_profile_set(jsonb) from public, anon;
 grant execute on function public.my_profile_set(jsonb) to authenticated;
+
+-- ---------- Who marked: role of the person (version 13.8) ----------
+-- Each mark and each activity line keeps the role of the person who made it (admin, HR or site), so the screens
+-- show "Admin" for the admin and "HR" for HR instead of guessing from where the mark was made.
+alter table public.attendance add column if not exists marked_role text;
+alter table public.attendance_log add column if not exists who_name text;
+alter table public.attendance_log add column if not exists who_role text;
+create or replace function public.attendance_who() returns trigger
+language plpgsql security definer set search_path = public as
+$$ declare p record;
+begin
+  if auth.uid() is null then return new; end if;
+  if tg_op = 'UPDATE' and new.status is not distinct from old.status and new.ot_hours is not distinct from old.ot_hours then return new; end if;
+  select role, name into p from public.profiles where id = auth.uid();
+  new.marked_by := auth.uid();
+  new.marked_role := p.role;
+  if coalesce(p.name, '') <> '' then new.marked_by_name := p.name; end if;
+  return new;
+end $$;
+drop trigger if exists attendance_who on public.attendance;
+create trigger attendance_who before insert or update on public.attendance for each row execute function public.attendance_who();
+create or replace function public.attendance_log_who() returns trigger
+language plpgsql security definer set search_path = public as
+$$ begin
+  if auth.uid() is not null and new.who_role is null then
+    select role, nullif(name, '') into new.who_role, new.who_name from public.profiles where id = auth.uid();
+  end if;
+  return new;
+end $$;
+drop trigger if exists attendance_log_who on public.attendance_log;
+create trigger attendance_log_who before insert on public.attendance_log for each row execute function public.attendance_log_who();
+-- fill in the role for marks and activity that are already there
+update public.attendance a set marked_role = p.role from public.profiles p where p.id = a.marked_by and a.marked_role is null;
+update public.attendance_log l set who_role = p.role, who_name = coalesce(l.who_name, nullif(p.name, ''))
+  from auth.users u join public.profiles p on p.id = u.id where lower(u.email) = lower(l.who) and l.who_role is null;
+-- the payroll screens refresh straight away when payroll data changes
+do $$ begin
+  alter publication supabase_realtime add table public.sync_state;
+exception when duplicate_object or undefined_object then null;
+end $$;
 
 -- Tell Supabase to pick up new and changed functions right away
 notify pgrst, 'reload schema';

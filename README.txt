@@ -1,4 +1,5 @@
 STERLING ENGINEERING - PAYROLL, HR, ATTENDANCE AND PROCUREMENT - SETUP GUIDE (version 12)
+
 FILES
   index.html, app.js, logic.js, config.js   the system (payroll)
   hr.js                                     HR, live attendance, attendance register, letters, users and access
@@ -274,3 +275,10 @@ VERSION 13.7: DESIGNATION IN THE ATTENDANCE REGISTER, NEW EMPLOYEE CODES
   5_employee_codes.sql (run once, after 4_fix_employees_nov26.sql) gives every employee a fresh code per
   site (PEP-001, NES-001, SUN-001, PHN-001, UD-001, MAG-001, SKY-001, BSP-001, JDW-001), in the order of
   the site's attendance sheet; people who left come last. Only the code changes.
+
+VERSION 13.8: REFRESH ON THE DASHBOARD, WHO MARKED (ADMIN OR HR)
+  The payroll dashboard has a refresh icon next to its title. Payroll screens also update by themselves
+  within about a second when anyone changes payroll data (with a 20-second check as a fallback).
+  Attendance shows the role of the person who marked: "Admin" for the admin, "HR" for HR, nothing for a
+  site login. The activity list shows the person's name and role instead of the email.
+  Run 1_database_setup.sql once for this (it also fills in the role for marks made before).

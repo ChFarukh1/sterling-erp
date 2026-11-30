@@ -239,7 +239,7 @@
     const sum = PL.summarize(S, UI.filter), t = sum.totals, adv = PL.advanceSummary(S, UI.filter);
     if (!S.runs.length && !S.employees.length) return '<h1>Dashboard</h1><div class="card">No data yet. ' + (isAdmin() ? 'Go to <button class="link" data-act="nav" data-v="backup">Backup and import</button> and load the import file, or add sites and employees by hand.' : 'The accountant has not entered any data yet.') + '</div>';
     const max = Math.max.apply(null, sum.sites.map((s) => Math.abs(s.net)).concat([1]));
-    let h = '<h1>Dashboard</h1>' + filterBar();
+    let h = '<div class="dash-h"><h1>Dashboard</h1>' + refreshBtn('refresh', 'Refresh data') + '</div>' + filterBar();
     h += '<div class="cards">' + stat('Net to pay (PKR)', fmt0(t.net)) + stat('Paid', fmt0(t.paid), 'ok') + stat('Pending', fmt0(t.pending)) + stat('Employees', t.people) + stat('Ready to pay', t.ready) + stat('Account missing', t.missing, t.missing ? 'warn' : '') + '</div>';
     h += '<div class="cards">' + stat('Gross', fmt0(t.gross)) + stat('Advances deducted', fmt0(t.advance)) + stat('Mess and other deductions', fmt0(t.deductions)) + stat('Advances given' + (UI.filter.from || UI.filter.to ? ' in these dates' : ''), fmt0(adv.given)) + stat('Advances still to recover', fmt0(adv.outstanding), adv.outstanding ? 'warn' : '') + stat('Salary runs', t.runs) + '</div>';
     if (t.skippedUndated) h += '<div class="banner">' + t.skippedUndated + ' run(s) have no dates and are not counted while a date filter is on.</div>';
@@ -1024,7 +1024,18 @@
   window.addEventListener('storage', (ev) => { if (!LIVE && ev.key === KEY && !typing()) refreshData(true); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad > 5000) autoRefresh(true); });
   if (bc) bc.onmessage = () => { autoRefresh(true); };
-  if (LIVE) setInterval(autoRefresh, Math.max(1, Number(cfg.refreshSeconds) || 45) * 1000);
+  if (LIVE) setInterval(autoRefresh, Math.max(1, Number(cfg.refreshSeconds) || 20) * 1000);
+  // Instant updates: the database tells every open screen when payroll data changes (the check above is the fallback).
+  if (LIVE) {
+    let syncChan = null, syncT = 0;
+    setInterval(() => {
+      if (syncChan || !sb || !UI.user || UI.role === 'site') return;
+      try {
+        syncChan = sb.channel('payroll-sync').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sync_state', filter: 'id=eq.1' },
+          () => { clearTimeout(syncT); syncT = setTimeout(() => autoRefresh(), 700); }).subscribe();
+      } catch (e) { console.error(e); syncChan = null; }
+    }, 3000);
+  }
 
   // ---------- interface for other modules ----------
   window.SEC = { S, UI, PL, EXT, A, C, LIVE, cfg, get sb() { return sb; }, $, esc, fmt, fmt0, dmy, uuid, today, toast, fail, numOrNull, strOrNull, save, saveMany, remove, render, index, siteName, siteOptions, sortedSites, leafSites, stat, xlsxOut, download, isAdmin, isSys, isHR, canHR, icon, refreshBtn, typing, refreshData, get EMP() { return EMP; }, get SITE() { return SITE; }, get RUN() { return RUN; }, startApp: () => start().catch((e) => { console.error(e); sorry(e && e.message ? e.message : e, !!(sb && UI.user)); }) };
