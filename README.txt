@@ -1,4 +1,5 @@
 STERLING ENGINEERING - PAYROLL, HR, ATTENDANCE AND PROCUREMENT - SETUP GUIDE (version 12)
+
 FILES
   index.html, app.js, logic.js, config.js   the system (payroll)
   hr.js                                     HR, live attendance, attendance register, letters, users and access
@@ -261,3 +262,9 @@ VERSION 13.6: BSP IS ONE SITE
   deletes the three sub-sites. Running it again changes nothing.
   Also: the "Adding a site login" box is removed from Users and access, and the "No employee matches"
   note on HR letters now shows as a small popup instead of sitting over the form.
+
+4_FIX_EMPLOYEES_NOV26.SQL (run once)
+  Corrects the employee list from the November 2026 attendance sheets of every site (JDW not touched):
+  names and designations as on the sheets, people moved to the right site, new people added, people who
+  resigned, transferred out or are on no sheet marked as Left (nobody deleted). Adds the site Unilever UD.
+  It stops without changing anything if it does not fit the database. Running it again changes nothing.
