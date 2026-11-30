@@ -1,6 +1,5 @@
 STERLING ENGINEERING - PAYROLL, HR, ATTENDANCE AND PROCUREMENT - SETUP GUIDE (version 12)
 
-
 FILES
   index.html, app.js, logic.js, config.js   the system (payroll)
   hr.js                                     HR, live attendance, attendance register, letters, users and access
@@ -269,3 +268,10 @@ VERSION 13.6: BSP IS ONE SITE
   names and designations as on the sheets, people moved to the right site, new people added, people who
   resigned, transferred out or are on no sheet marked as Left (nobody deleted). Adds the site Unilever UD.
   It stops without changing anything if it does not fit the database. Running it again changes nothing.
+
+VERSION 13.7: DESIGNATION IN THE ATTENDANCE REGISTER, NEW EMPLOYEE CODES
+  The attendance register shows each worker's designation under his name, so two people with the same
+  name can be told apart.
+  5_employee_codes.sql (run once, after 4_fix_employees_nov26.sql) gives every employee a fresh code per
+  site (PEP-001, NES-001, SUN-001, PHN-001, UD-001, MAG-001, SKY-001, BSP-001, JDW-001), in the order of
+  the site's attendance sheet; people who left come last. Only the code changes.
