@@ -729,8 +729,8 @@ alter table public.profiles add constraint profiles_status_check check (status i
 create or replace function public.my_profile_save(p_avatar text, p_gender text, p_status text, p_note text, p_until date) returns void
 language plpgsql security definer set search_path = public as
 $$ begin
-  if not exists (select 1 from public.profiles where id = auth.uid() and active and role in ('admin', 'accountant', 'hr', 'procurement')) then
-    raise exception 'Profiles are for admin, accountant, HR and procurement logins';
+  if not exists (select 1 from public.profiles where id = auth.uid() and active and role in ('owner', 'admin', 'accountant', 'hr', 'procurement')) then
+    raise exception 'Profiles are for the owner, admin, accountant, HR and procurement logins';
   end if;
   if p_status not in ('available', 'busy', 'away', 'ooo') then raise exception 'Unknown status'; end if;
   if coalesce(p_gender, '') not in ('', 'M', 'F') then raise exception 'Unknown gender'; end if;
@@ -755,9 +755,9 @@ $$ select p.id, p.name, u.email::text, p.role, p.avatar, p.gender,
           case when p.status_until is not null and p.status_until < public.pk_today() then null else p.status_until end,
           p.last_seen
      from public.profiles p join auth.users u on u.id = p.id
-    where p.active and p.role in ('admin', 'accountant', 'hr', 'procurement')
+    where p.active and p.role in ('owner', 'admin', 'accountant', 'hr', 'procurement')
       and exists (select 1 from public.profiles me where me.id = auth.uid() and me.active and me.role in ('owner', 'admin'))
-    order by array_position(array['admin', 'accountant', 'hr', 'procurement'], p.role), p.name $$;
+    order by array_position(array['owner', 'admin', 'accountant', 'hr', 'procurement'], p.role), p.name $$;
 
 revoke execute on function public.my_profile_save(text, text, text, text, date) from public, anon;
 revoke execute on function public.touch_presence() from public, anon;
@@ -799,8 +799,8 @@ create or replace function public.my_profile_set(p jsonb) returns void
 language plpgsql security definer set search_path = public as
 $$ declare v_name text; v_status text;
 begin
-  if not exists (select 1 from public.profiles where id = auth.uid() and active and role in ('admin', 'accountant', 'hr', 'procurement')) then
-    raise exception 'Profiles are for admin, accountant, HR and procurement logins';
+  if not exists (select 1 from public.profiles where id = auth.uid() and active and role in ('owner', 'admin', 'accountant', 'hr', 'procurement')) then
+    raise exception 'Profiles are for the owner, admin, accountant, HR and procurement logins';
   end if;
   if p ? 'name' then
     v_name := regexp_replace(trim(coalesce(p->>'name', '')), '\s+', ' ', 'g');
@@ -873,6 +873,23 @@ do $$ begin
   alter publication supabase_realtime add table public.sync_state;
 exception when duplicate_object or undefined_object then null;
 end $$;
+
+-- ---------- The owner's status for the team (version 13.9) ----------
+-- The owner has his own profile and status. Everyone on the staff (admin, accountant, HR, procurement) can see it,
+-- so they know when he can be reached. His status is never changed automatically.
+create or replace function public.owner_status() returns table (id uuid, name text, avatar text, status text, status_note text, status_until date, last_seen timestamptz)
+language sql stable security definer set search_path = public as
+$$ select p.id, coalesce(nullif(p.name, ''), 'Owner'), p.avatar,
+          case when p.status_until is not null and p.status_until < public.pk_today() then 'available' else coalesce(p.status, 'available') end,
+          case when p.status_until is not null and p.status_until < public.pk_today() then null else p.status_note end,
+          case when p.status_until is not null and p.status_until < public.pk_today() then null else p.status_until end,
+          p.last_seen
+     from public.profiles p
+    where p.active and p.role = 'owner'
+      and exists (select 1 from public.profiles me where me.id = auth.uid() and me.active and me.role in ('admin', 'accountant', 'hr', 'procurement'))
+    order by p.name $$;
+revoke execute on function public.owner_status() from public, anon;
+grant execute on function public.owner_status() to authenticated;
 
 -- Tell Supabase to pick up new and changed functions right away
 notify pgrst, 'reload schema';

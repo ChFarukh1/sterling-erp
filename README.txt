@@ -1,4 +1,5 @@
 STERLING ENGINEERING - PAYROLL, HR, ATTENDANCE AND PROCUREMENT - SETUP GUIDE (version 12)
+
 FILES
   index.html, app.js, logic.js, config.js   the system (payroll)
   hr.js                                     HR, live attendance, attendance register, letters, users and access
@@ -281,3 +282,11 @@ VERSION 13.8: REFRESH ON THE DASHBOARD, WHO MARKED (ADMIN OR HR)
   Attendance shows the role of the person who marked: "Admin" for the admin, "HR" for HR, nothing for a
   site login. The activity list shows the person's name and role instead of the email.
   Run 1_database_setup.sql once for this (it also fills in the role for marks made before).
+
+VERSION 13.9: OWNER PROFILE AND STATUS
+  The owner has his own My profile page (click his name at the bottom of the menu): photo, name, gender
+  and status, like the staff.
+  Owner extras: a gold ring on his photo and an OWNER badge; he is always first on Team status; his status
+  is never changed automatically (no daily check-in); and his status card is shown at the top of every
+  staff member's My profile page (admin, accountant, HR, procurement), so they know when he can be reached.
+  Run 1_database_setup.sql once for this.
